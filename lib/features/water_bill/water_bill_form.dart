@@ -21,17 +21,9 @@ class _WaterBillFormState extends State<WaterBillForm> {
   DateTime _selectedDate = DateTime.now();
   File? _image;
   bool _isLoading = false;
-  String _paidBy = Household.payer;
+
   bool _isTenantPaying = true;
   final ApiService _apiService = ApiService();
-
-  final List<String> _heirs = [
-    Household.payer,
-    Household.second,
-    Household.third,
-    Household.fourth,
-    Household.fifth,
-  ];
 
   final CurrencyTextInputFormatter _amountFormatter =
       CurrencyTextInputFormatter.currency(
@@ -48,7 +40,7 @@ class _WaterBillFormState extends State<WaterBillForm> {
         widget.bill!.amount,
       );
       _selectedDate = widget.bill!.date;
-      _paidBy = widget.bill!.paidBy;
+
       _isTenantPaying = widget.bill!.isTenantPaying;
     }
   }
@@ -98,24 +90,18 @@ class _WaterBillFormState extends State<WaterBillForm> {
       final amount = _amountFormatter.getUnformattedValue().toDouble();
 
       if (widget.bill != null) {
-        // Update existing bill
-        List<Map<String, dynamic>> distributions = widget.bill!.distributions;
-        // Se o valor ou o status do inquilino mudar, recalculamos as distribuições
-        if (widget.bill!.amount != amount ||
-            widget.bill!.isTenantPaying != _isTenantPaying) {
-          distributions = WaterBill.calculateDistributions(
-            amount,
-            isTenantPaying: _isTenantPaying,
-          );
-        }
-
+        final distributions = WaterBill.calculateDistributions(
+          amount,
+          isTenantPaying: _isTenantPaying,
+          previous: widget.bill!.distributions,
+        );
         final updatedBill = WaterBill(
           id: widget.bill!.id,
           amount: amount,
           date: _selectedDate,
           imageUrl: widget.bill!.imageUrl,
           distributions: distributions,
-          paidBy: _paidBy,
+          paidBy: Household.payer,
           isTenantPaying: _isTenantPaying,
         );
 
@@ -127,7 +113,7 @@ class _WaterBillFormState extends State<WaterBillForm> {
           amount: amount,
           date: _selectedDate,
           distributions: [], // Calculated in service
-          paidBy: _paidBy,
+          paidBy: Household.payer,
           isTenantPaying: _isTenantPaying,
         );
         await _apiService.addWaterBill(bill, _image);
@@ -166,15 +152,16 @@ class _WaterBillFormState extends State<WaterBillForm> {
                       ),
                       keyboardType: TextInputType.number,
                       inputFormatters: [_amountFormatter],
+                      onChanged: (_) => setState(() {}),
                       validator: (value) => value == null || value.isEmpty
                           ? 'Informe o valor'
                           : null,
                     ),
                     const SizedBox(height: 20),
                     SwitchListTile(
-                      title: const Text('Casa Alugada (Inquilino Paga)'),
+                      title: const Text('Inquilino pagou a casa de baixo'),
                       subtitle: const Text(
-                        'Se marcado, 1 das 5 partes será subtraída do total a pagar pelos herdeiros.',
+                        'O inquilino cobre 20%. Se desmarcado, os cinco herdeiros dividem essa cota.',
                       ),
                       value: _isTenantPaying,
                       onChanged: (bool value) {
@@ -195,7 +182,10 @@ class _WaterBillFormState extends State<WaterBillForm> {
                             children: [
                               Row(
                                 children: [
-                                  Icon(Icons.home_work, color: Colors.green.shade700),
+                                  Icon(
+                                    Icons.home_work,
+                                    color: Colors.green.shade700,
+                                  ),
                                   const SizedBox(width: 12),
                                   Expanded(
                                     child: Text(
@@ -210,7 +200,13 @@ class _WaterBillFormState extends State<WaterBillForm> {
                                   Text(
                                     _amountController.text.isEmpty
                                         ? 'R\$ 0,00'
-                                        : NumberFormat.simpleCurrency(locale: 'pt_BR').format(_amountFormatter.getUnformattedValue() / 5),
+                                        : NumberFormat.simpleCurrency(
+                                            locale: 'pt_BR',
+                                          ).format(
+                                            _amountFormatter
+                                                    .getUnformattedValue() /
+                                                5,
+                                          ),
                                     style: TextStyle(
                                       fontSize: 18,
                                       fontWeight: FontWeight.bold,
@@ -224,26 +220,10 @@ class _WaterBillFormState extends State<WaterBillForm> {
                         ),
                       ),
                     const SizedBox(height: 20),
-                    DropdownButtonFormField<String>(
-                      initialValue: _paidBy,
-                      decoration: const InputDecoration(
-                        labelText: 'Quem Pagou a Conta?',
-                        border: OutlineInputBorder(),
-                        prefixIcon: Icon(Icons.person),
-                      ),
-                      items: _heirs.map((String value) {
-                        return DropdownMenuItem<String>(
-                          value: value,
-                          child: Text(value),
-                        );
-                      }).toList(),
-                      onChanged: (newValue) {
-                        setState(() {
-                          _paidBy = newValue!;
-                        });
-                      },
+                    ListTile(
+                      leading: const Icon(Icons.person),
+                      title: Text('Pagamento integral por ${Household.payer}'),
                     ),
-                    const SizedBox(height: 20),
                     ListTile(
                       title: const Text('Data da Conta'),
                       subtitle: Text(

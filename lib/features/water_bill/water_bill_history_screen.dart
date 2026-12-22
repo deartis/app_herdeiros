@@ -1,4 +1,3 @@
-import 'package:app_herdeiros/models/household.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../models/water_bill_model.dart';
@@ -53,14 +52,7 @@ class WaterBillHistoryScreen extends StatelessWidget {
 
           final bills = snapshot.data!;
 
-          // calculate total for heirs only using current split rule (excluding A)
-          double totalHeirs = 0;
-          for (var bill in bills) {
-            final shares = WaterBill.heirShares(bill.amount);
-            totalHeirs += shares.entries
-                .where((e) => e.key != Household.payer)
-                .fold(0.0, (a, b) => a + b.value);
-          }
+          final totalHeirs = WaterSummary(bills).due;
 
           return Column(
             children: [
@@ -80,7 +72,9 @@ class WaterBillHistoryScreen extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      NumberFormat.simpleCurrency(locale: 'pt_BR').format(totalHeirs),
+                      NumberFormat.simpleCurrency(
+                        locale: 'pt_BR',
+                      ).format(totalHeirs),
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
@@ -114,7 +108,9 @@ class WaterBillHistoryScreen extends StatelessWidget {
                           child: Icon(Icons.water_drop, color: Colors.white),
                         ),
                         title: Text(
-                          NumberFormat.simpleCurrency(locale: 'pt_BR').format(bill.amount),
+                          NumberFormat.simpleCurrency(
+                            locale: 'pt_BR',
+                          ).format(bill.amount),
                           style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 18,

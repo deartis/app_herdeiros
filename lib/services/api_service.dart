@@ -110,13 +110,12 @@ class ApiService {
       distributions: WaterBill.calculateDistributions(
         bill.amount,
         isTenantPaying: bill.isTenantPaying,
-        paidBy: bill.paidBy,
       ),
       paidBy: bill.paidBy,
     );
 
     final data = finalBill.toMap();
-    debugPrint("Salvando Conta de Água: $data");
+
 
     await _request('POST', 'water_bills', data: data);
   }

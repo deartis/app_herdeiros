@@ -60,53 +60,9 @@ class WaterReportScreen extends StatelessWidget {
 
     final currencyFormat = NumberFormat.simpleCurrency(locale: 'pt_BR');
 
-    // aggregate portions for: B + 3 irmãs (excluindo A e casas externas)
-    final Map<String, double> totals = {
-      Household.second: 0.0,
-      Household.third: 0.0,
-      Household.fourth: 0.0,
-      Household.fifth: 0.0,
-    };
-    for (var bill in bills) {
-      final distributions = WaterBill.calculateDistributions(bill.amount);
-      for (var d in distributions) {
-        final name = d['name'] as String?;
-        final value = d['value'] as double?;
-        if (name != null && totals.containsKey(name)) {
-          totals[name] = totals[name]! + (value ?? 0.0);
-        }
-      }
-    }
-    final double reportTotal = totals.values.fold(0.0, (a, b) => a + b);
-
-    // Calculate total bills amount
-    final double totalBillsAmount = bills.fold(
-      0.0,
-      (sum, bill) => sum + bill.amount,
-    );
-
-    // Calculate A's paid amount (1 cota como herdeiro + 2 casas externas = 3/5 = 60%)
-    final double payerTotal = totalBillsAmount * 0.6;
-
-    // Calculate tenant's paid amount (1/5 for each bill where isTenantPaying is true)
-    final double tenantPaidTotal = bills.fold(
-      0.0,
-      (sum, bill) => sum + (bill.isTenantPaying ? bill.amount / 5 : 0.0),
-    );
-
-    // Calculate final total to charge (excluding tenant's payment)
-    final double finalTotalToCharge = reportTotal - tenantPaidTotal;
-
-    // Recalculate distribution based on finalTotalToCharge
-    // B: 1 cota (50%), C/D/E: 1/3 cota each (16.67% each)
-    final distribution = [
-      {'name': Household.second, 'value': finalTotalToCharge * 0.5},
-      {'name': Household.third, 'value': finalTotalToCharge / 6},
-      {'name': Household.fourth, 'value': finalTotalToCharge / 6},
-      {'name': Household.fifth, 'value': finalTotalToCharge / 6},
-    ];
-
-    return Padding(
+    final summary = WaterSummary(bills);
+    final distribution = summary.distribution;
+    return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -119,7 +75,7 @@ class WaterReportScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Total de Contas de Água: ${currencyFormat.format(totalBillsAmount)}',
+                    'Contas de água: ${bills.length}',
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
@@ -128,7 +84,7 @@ class WaterReportScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'Total Pago por ${Household.payer}: ${currencyFormat.format(payerTotal)}',
+                    'Total Pago por ${Household.payer}: ${currencyFormat.format(summary.gross)}',
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
@@ -137,12 +93,19 @@ class WaterReportScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'Total Pago pelo Inquilino: ${currencyFormat.format(tenantPaidTotal)}',
+                    'Total Pago pelo Inquilino: ${currencyFormat.format(summary.tenant)}',
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
                       color: Colors.orange,
                     ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Cota de ${Household.payer}: ${currencyFormat.format(summary.own)}',
+                  ),
+                  Text(
+                    'Reembolsado pelos irmãos: ${currencyFormat.format(summary.received)}',
                   ),
                 ],
               ),
@@ -150,12 +113,12 @@ class WaterReportScreen extends StatelessWidget {
           ),
           const SizedBox(height: 24),
           Text(
-            'Total a cobrar: ${currencyFormat.format(finalTotalToCharge)}',
+            'Total a cobrar: ${currencyFormat.format(summary.due)}',
             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 20),
           const Text(
-            'Divisão Final',
+            'Saldo por irmão',
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 10),

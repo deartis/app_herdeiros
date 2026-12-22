@@ -8,9 +8,9 @@ void main() {
     final names = ['Um', 'Dois', 'Três', 'Quatro', 'Cinco', 'Casa 2'];
     Household.configure(names);
     final water = WaterBill.calculateDistributions(150);
-    expect(water.take(6).map((row) => row['name']), names);
-    expect(water.first['value'], 30);
-    expect(water[2]['value'], 10);
+    expect(water.take(5).map((row) => row['name']), names.take(5));
+    expect(water.first['value'], 81);
+    expect(water[2]['value'], 6);
     final tax = IPTURecord.calculateDistributions(500, 'frente');
     expect(tax.first['paid'], true);
     expect(tax.last['name'], 'Cinco');

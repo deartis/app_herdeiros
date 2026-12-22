@@ -16,6 +16,7 @@ class WaterBillDetailScreen extends StatefulWidget {
 
 class _WaterBillDetailScreenState extends State<WaterBillDetailScreen> {
   late WaterBill bill;
+  bool _saving = false;
   final ApiService _apiService = ApiService();
 
   @override
@@ -28,8 +29,8 @@ class _WaterBillDetailScreenState extends State<WaterBillDetailScreen> {
     // Clonar as distribuições atuais para modificar apenas o índice desejado
     final List<Map<String, dynamic>> newDistributions =
         List<Map<String, dynamic>>.from(
-      bill.distributions.map((item) => Map<String, dynamic>.from(item)),
-    );
+          bill.distributions.map((item) => Map<String, dynamic>.from(item)),
+        );
 
     if (index < newDistributions.length) {
       newDistributions[index]['paid'] = value ?? false;
@@ -46,17 +47,20 @@ class _WaterBillDetailScreenState extends State<WaterBillDetailScreen> {
     );
 
     setState(() {
-      bill = updatedBill;
+      _saving = true;
     });
 
     try {
       await _apiService.updateWaterBill(updatedBill, null);
+      if (mounted) setState(() => bill = updatedBill);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Erro ao atualizar pagamento: $e')),
         );
       }
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -221,7 +225,7 @@ class _WaterBillDetailScreenState extends State<WaterBillDetailScreen> {
                           Icon(Icons.home_work, size: 16, color: Colors.green),
                           SizedBox(width: 4),
                           Text(
-                            '1 parte paga pelo Inquilino',
+                            'Casa de baixo paga pelo inquilino',
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
                               color: Colors.green,
@@ -236,7 +240,7 @@ class _WaterBillDetailScreenState extends State<WaterBillDetailScreen> {
             ),
             const SizedBox(height: 24),
             const Text(
-              'Divisão entre Herdeiros / Casas',
+              'Rateio e reembolsos',
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
@@ -246,24 +250,24 @@ class _WaterBillDetailScreenState extends State<WaterBillDetailScreen> {
             const SizedBox(height: 8),
             Card(
               child: Column(
-                children: List.generate(
-                  bill.distributions.length,
-                  (index) {
-                    final e = bill.distributions[index];
-                    final wasPaid = e['paid'] ?? false;
-                    return CheckboxListTile(
-                      title: Text(e['name']),
-                      subtitle: Text(
-                        NumberFormat.simpleCurrency(
-                          locale: 'pt_BR',
-                        ).format(e['value'] as double),
-                      ),
-                      value: wasPaid,
-                      onChanged: (value) => _togglePayment(index, value),
-                      activeColor: Colors.blue,
-                    );
-                  },
-                ),
+                children: List.generate(bill.distributions.length, (index) {
+                  final e = bill.distributions[index];
+                  final wasPaid = e['paid'] ?? false;
+                  return CheckboxListTile(
+                    title: Text(e['name']),
+                    subtitle: Text(
+                      NumberFormat.simpleCurrency(
+                        locale: 'pt_BR',
+                      ).format(e['value'] as double),
+                    ),
+                    value: wasPaid,
+                    onChanged:
+                        !_saving && WaterBill.siblings.contains(e['name'])
+                        ? (value) => _togglePayment(index, value)
+                        : null,
+                    activeColor: Colors.blue,
+                  );
+                }),
               ),
             ),
             if (bill.imageUrl != null) ...[
