@@ -54,3 +54,7 @@ app.*.map.json
 *.dump
 *.apk
 /android/.kotlin/
+
+# Private report previews
+/output/pdf/
+/tmp/pdfs/

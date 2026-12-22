@@ -73,42 +73,42 @@ void main() {
       .fold<double>(0, (sum, d) => sum + d['value']);
   // This audit assumes the payer advanced every water bill in full.
   assert(bills.every((b) => b['paid_by'] == Household.payer));
-  test(
-    'Cada rateio gravado confere em centavos e os dois PDFs são gerados',
-    () async {
-      final rows = bills
-          .cast<Map<String, dynamic>>()
-          .map(WaterBill.fromMap)
-          .toList();
-      for (var i = 0; i < rows.length; i++) {
-        expect(
-          rows[i].distributions,
-          bills[i]['distributions'],
-          reason: 'Conta $i',
-        );
-      }
-      final summary = WaterSummary(rows);
+  test('Confere os rateios em centavos e gera os relatórios em PDF', () async {
+    final rows = bills
+        .cast<Map<String, dynamic>>()
+        .map(WaterBill.fromMap)
+        .toList();
+    for (var i = 0; i < rows.length; i++) {
       expect(
-        summary.own + summary.tenant + summary.received + summary.due,
-        closeTo(total, 0.00001),
+        rows[i].distributions,
+        bills[i]['distributions'],
+        reason: 'Conta $i',
       );
-      final documents = {
-        'agua': ReportHelper.buildWaterSummary(rows),
-        'geral': ReportHelper.buildStatement(
-          waterBills: rows,
-          expenses: [],
-          iptuRecords: [],
-        ),
-      };
-      for (final entry in documents.entries) {
-        final bytes = await entry.value.save();
-        expect(bytes.length, greaterThan(500));
-        if (dir != null && Platform.environment['AUDIT_PDF'] == '1') {
-          await File('$dir/${entry.key}.pdf').writeAsBytes(bytes);
-        }
+    }
+    final summary = WaterSummary(rows);
+    expect(
+      summary.own + summary.tenant + summary.received + summary.due,
+      closeTo(total, 0.00001),
+    );
+    final documents = {
+      'agua': ReportHelper.buildWaterSummary(rows),
+      if (rows.isNotEmpty) 'conta': ReportHelper.buildWaterBill(rows.first),
+      'geral': ReportHelper.buildStatement(
+        waterBills: rows,
+        expenses: [],
+        iptuRecords: [],
+      ),
+    };
+    for (final entry in documents.entries) {
+      final bytes = await entry.value.save();
+      expect(bytes.length, greaterThan(500));
+      if (dir != null && Platform.environment['AUDIT_PDF'] == '1') {
+        final target = File('output/pdf/${entry.key}.pdf');
+        await target.parent.create(recursive: true);
+        await target.writeAsBytes(bytes);
       }
-    },
-  );
+    }
+  });
   for (final screen in [
     const WaterReportScreen(),
     const GeneralReportScreen(),

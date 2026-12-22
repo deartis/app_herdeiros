@@ -1,343 +1,207 @@
-import 'package:app_herdeiros/models/household.dart';
 import 'dart:io';
-import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
-import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
+import '../models/household.dart';
 import '../models/water_bill_model.dart';
 import '../models/maintenance_expense_model.dart';
 import '../models/iptu_model.dart';
+import 'report_layout.dart';
 
 class ReportHelper {
-  static Future<void> generateAndShareWaterBillReport(WaterBill bill) async {
-    final pdf = pw.Document();
-
-    pdf.addPage(
-      pw.Page(
-        build: (context) => pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            pw.Text(
-              'Relatório de Conta de Água',
-              style: pw.TextStyle(fontSize: 24, fontWeight: pw.FontWeight.bold),
-            ),
-            pw.SizedBox(height: 10),
-            pw.Text('Data: ${DateFormat('dd/MM/yyyy').format(bill.date)}'),
-            pw.Text(
-              'Valor Total: ${NumberFormat.simpleCurrency(locale: 'pt_BR').format(bill.amount)}',
-            ),
-            pw.Text(
-              'Pagador Integral: ${bill.paidBy}',
-              style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-            ),
-            pw.SizedBox(height: 20),
-            pw.Text(
-              'Divisão entre Herdeiros:',
-              style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold),
-            ),
-            pw.Divider(),
-            pw.Table(
-              border: pw.TableBorder.all(),
-              children: [
-                pw.TableRow(
-                  children: [
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.all(5),
-                      child: pw.Text(
-                        'Nome',
-                        style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-                      ),
-                    ),
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.all(5),
-                      child: pw.Text(
-                        'Valor',
-                        style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-                      ),
-                    ),
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.all(5),
-                      child: pw.Text(
-                        'Status',
-                        style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-                      ),
-                    ),
-                  ],
-                ),
-                ...bill.distributions.map(
-                  (e) => pw.TableRow(
-                    children: [
-                      pw.Padding(
-                        padding: const pw.EdgeInsets.all(5),
-                        child: pw.Text(e['name']),
-                      ),
-                      pw.Padding(
-                        padding: const pw.EdgeInsets.all(5),
-                        child: pw.Text(
-                          NumberFormat.simpleCurrency(
-                            locale: 'pt_BR',
-                          ).format(e['value']),
-                        ),
-                      ),
-                      pw.Padding(
-                        padding: const pw.EdgeInsets.all(5),
-                        child: pw.Text(
-                          e['paid'] == true ? 'PAGO' : 'PENDENTE',
-                          style: pw.TextStyle(
-                            color: e['paid'] == true
-                                ? PdfColors.green
-                                : PdfColors.red,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            pw.SizedBox(height: 30),
-            pw.Text(
-              'Gerado automaticamente pelo App Controle de Herança',
-              style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey),
-            ),
-          ],
-        ),
-      ),
-    );
-
-    final bytes = await pdf.save();
+  static final _money = ReportLayout.money;
+  static Future<void> _share(
+    pw.Document pdf,
+    String filename,
+    String title,
+  ) async {
     final directory = await getTemporaryDirectory();
-    final file = File('${directory.path}/relatorio_agua_${bill.id}.pdf');
-    await file.writeAsBytes(bytes);
-
+    final file = File('${directory.path}/$filename.pdf');
+    await file.writeAsBytes(await pdf.save());
     await SharePlus.instance.share(
-      ShareParams(files: [XFile(file.path)], text: 'Resumo da Conta de Água'),
+      ShareParams(files: [XFile(file.path)], text: title),
     );
   }
 
+  static Future<void> generateAndShareWaterBillReport(WaterBill bill) => _share(
+    buildWaterBill(bill),
+    'relatorio_agua_${bill.id}',
+    'Resumo da conta de água',
+  );
   static Future<void> generateAndShareExpenseReport(
     MaintenanceExpense expense,
-  ) async {
-    final pdf = pw.Document();
+  ) => _share(
+    buildExpense(expense),
+    'relatorio_obra_${expense.id}',
+    'Resumo de manutenção',
+  );
+  static Future<void> generateAndShareWaterSummaryReport(
+    List<WaterBill> bills,
+  ) => _share(
+    buildWaterSummary(bills),
+    'relatorio_agua_geral',
+    'Relatório de água',
+  );
+  static Future<void> generateGeneralStatementReport({
+    required List<WaterBill> waterBills,
+    required List<MaintenanceExpense> expenses,
+    required List<IPTURecord> iptuRecords,
+  }) => _share(
+    buildStatement(
+      waterBills: waterBills,
+      expenses: expenses,
+      iptuRecords: iptuRecords,
+    ),
+    'extrato_geral_heranca',
+    'Extrato geral',
+  );
 
-    pdf.addPage(
-      pw.Page(
-        build: (context) => pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            pw.Text(
-              'Relatório de Gasto de Obra/Serviço',
-              style: pw.TextStyle(fontSize: 24, fontWeight: pw.FontWeight.bold),
-            ),
-            pw.SizedBox(height: 10),
-            pw.Text('Descrição: ${expense.description}'),
-            pw.Text('Data: ${DateFormat('dd/MM/yyyy').format(expense.date)}'),
-            pw.Text(
-              'Valor Total: ${NumberFormat.simpleCurrency(locale: 'pt_BR').format(expense.amount)}',
-            ),
-            pw.Text(
-              'Pagador: ${expense.paidBy}',
-              style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-            ),
-            pw.Text(
-              'Tipo: ${expense.expenseType == 'fundos' ? 'Casa dos Fundos' : 'Geral'}',
-            ),
-            pw.SizedBox(height: 20),
-            pw.Text(
-              'Divisão de Custos:',
-              style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold),
-            ),
-            pw.Divider(),
-            pw.Table(
-              border: pw.TableBorder.all(),
-              children: [
-                pw.TableRow(
-                  children: [
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.all(5),
-                      child: pw.Text(
-                        'Nome',
-                        style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-                      ),
-                    ),
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.all(5),
-                      child: pw.Text(
-                        'Valor',
-                        style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-                      ),
-                    ),
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.all(5),
-                      child: pw.Text(
-                        'Status',
-                        style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-                      ),
-                    ),
-                  ],
-                ),
-                ...expense.distributions.map(
-                  (e) => pw.TableRow(
-                    children: [
-                      pw.Padding(
-                        padding: const pw.EdgeInsets.all(5),
-                        child: pw.Text(e['name']),
-                      ),
-                      pw.Padding(
-                        padding: const pw.EdgeInsets.all(5),
-                        child: pw.Text(
-                          NumberFormat.simpleCurrency(
-                            locale: 'pt_BR',
-                          ).format(e['value']),
-                        ),
-                      ),
-                      pw.Padding(
-                        padding: const pw.EdgeInsets.all(5),
-                        child: pw.Text(
-                          e['paid'] == true ? 'PAGO' : 'PENDENTE',
-                          style: pw.TextStyle(
-                            color: e['paid'] == true
-                                ? PdfColors.green
-                                : PdfColors.red,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            pw.SizedBox(height: 30),
-            pw.Text(
-              'Gerado automaticamente pelo App Controle de Herança',
-              style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey),
-            ),
-          ],
-        ),
+  static pw.Document buildWaterBill(WaterBill bill) => _detail(
+    'Conta de água',
+    bill.date,
+    bill.paidBy,
+    bill.amount,
+    bill.distributions,
+    bill.isTenantPaying
+        ? 'O inquilino pagou a cota da casa de baixo.'
+        : 'Os cinco herdeiros dividem a cota da casa de baixo.',
+  );
+  static pw.Document buildExpense(MaintenanceExpense expense) => _detail(
+    'Obras e manutenção',
+    expense.date,
+    expense.paidBy,
+    expense.amount,
+    expense.distributions,
+    '${expense.expenseType == "fundos" ? "Casa dos fundos" : "Geral"} · ${expense.description}',
+  );
+
+  static pw.Document _detail(
+    String title,
+    DateTime date,
+    String payer,
+    double gross,
+    List<Map<String, dynamic>> rows,
+    String detail,
+  ) {
+    final l = ReportLayout();
+    final pending = rows
+        .where((d) => d['paid'] != true)
+        .fold<double>(0, (sum, d) => sum + (d['value'] as num));
+    l.pages([
+      l.title(title, ReportLayout.date(date)),
+      l.highlight('Valor da conta', gross, 'Pagamento integral por $payer'),
+      l.note(detail),
+      l.section('Rateio por responsável'),
+      l.table(
+        ['Responsável', 'Cota', 'Situação'],
+        [
+          for (final d in rows)
+            [
+              d['name'] as String,
+              _money(d['value']),
+              d['name'] == payer
+                  ? 'Cota própria'
+                  : d['paid'] == true
+                  ? 'Pago'
+                  : 'Pendente',
+            ],
+        ],
+        widths: [2, 1.2, 1.3],
+        status: true,
       ),
-    );
-
-    final bytes = await pdf.save();
-    final directory = await getTemporaryDirectory();
-    final file = File('${directory.path}/relatorio_obra_${expense.id}.pdf');
-    await file.writeAsBytes(bytes);
-
-    await SharePlus.instance.share(
-      ShareParams(files: [XFile(file.path)], text: 'Resumo do Gasto de Obra'),
-    );
+      l.section('Acerto de contas'),
+      l.table(
+        ['Descrição', 'Valor'],
+        [
+          ['Cotas quitadas, incluindo a do pagador', _money(gross - pending)],
+        ],
+        total: ['Saldo a receber', _money(pending)],
+        widths: [2.4, 1],
+      ),
+    ]);
+    return l.doc;
   }
 
   static pw.Document buildWaterSummary(List<WaterBill> bills) {
-    final pdf = pw.Document();
-
-    final summary = WaterSummary(bills);
-    final distribution = summary.distribution;
-    final currency = NumberFormat.simpleCurrency(locale: 'pt_BR');
-
-    pdf.addPage(
-      pw.Page(
-        build: (context) => pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            pw.Text(
-              'Relatório de Divisão Final - Contas de Água',
-              style: pw.TextStyle(fontSize: 24, fontWeight: pw.FontWeight.bold),
-            ),
-            pw.SizedBox(height: 10),
-            pw.Text('Total de contas: ${bills.length}'),
-            pw.Text(
-              'Total de Água: ${NumberFormat.simpleCurrency(locale: 'pt_BR').format(summary.gross)}',
-            ),
-            pw.Text(
-              'Total Pago por ${Household.payer}: ${NumberFormat.simpleCurrency(locale: 'pt_BR').format(summary.gross)}',
-            ),
-            pw.Text(
-              'Cota de ${Household.payer}: ${currency.format(summary.own)}',
-            ),
-            pw.Text(
-              'Recebido do inquilino: ${currency.format(summary.tenant)}',
-            ),
-            pw.Text(
-              'Reembolsado pelos irmãos: ${currency.format(summary.received)}',
-            ),
-            pw.Text('Total a cobrar: ${currency.format(summary.due)}'),
-            pw.SizedBox(height: 20),
-            pw.Text(
-              'Saldo por irmão:',
-              style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold),
-            ),
-            pw.Divider(),
-            pw.Table(
-              border: pw.TableBorder.all(),
-              children: [
-                pw.TableRow(
-                  children: [
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.all(5),
-                      child: pw.Text(
-                        'Nome',
-                        style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-                      ),
-                    ),
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.all(5),
-                      child: pw.Text(
-                        'Valor',
-                        style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-                      ),
-                    ),
-                  ],
-                ),
-                ...distribution.map((e) {
-                  final name = e['name'] as String? ?? '';
-                  final value = (e['value'] as double?) ?? 0.0;
-                  return pw.TableRow(
-                    children: [
-                      pw.Padding(
-                        padding: const pw.EdgeInsets.all(5),
-                        child: pw.Text(name),
-                      ),
-                      pw.Padding(
-                        padding: const pw.EdgeInsets.all(5),
-                        child: pw.Text(
-                          NumberFormat.simpleCurrency(
-                            locale: 'pt_BR',
-                          ).format(value),
-                        ),
-                      ),
-                    ],
-                  );
-                }),
-              ],
-            ),
-            pw.SizedBox(height: 30),
-            pw.Text(
-              'Gerado automaticamente pelo App Controle de Herança',
-              style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey),
-            ),
-          ],
-        ),
+    final l = ReportLayout();
+    final s = WaterSummary(bills);
+    final payer = Household.payer;
+    final rented = bills.where((b) => b.isTenantPaying).length;
+    final paid = _balances(bills.map((b) => b.distributions));
+    l.pages([
+      l.title(
+        'Contas de água',
+        '${ReportLayout.period(bills.map((b) => b.date))}   /   ${bills.length} ${bills.length == 1 ? "conta" : "contas"}',
       ),
-    );
-
-    return pdf;
+      l.highlight(
+        'Quanto $payer tem a receber',
+        s.due,
+        'Casa de baixo   /   Contas pagas pelo inquilino: $rented de ${bills.length}',
+      ),
+      l.section('Como o saldo foi calculado'),
+      l.table(
+        ['Movimentação', 'Valor'],
+        [
+          ['Total pago por $payer', _money(s.gross)],
+          ['Cota de $payer', '- ${_money(s.own)}'],
+          ['Recebido do inquilino', '- ${_money(s.tenant)}'],
+          [
+            'Reembolsos dos irmãos',
+            s.received == 0 ? _money(0) : '- ${_money(s.received)}',
+          ],
+        ],
+        total: ['Saldo dos irmãos', _money(s.due)],
+        widths: [2, 1],
+      ),
+      l.section('Saldo por irmão'),
+      _heirTable(l, paid),
+      l.note(
+        'Cada imóvel responde por 20% da conta. Quando o inquilino não paga, os cinco herdeiros dividem a cota da casa de baixo em partes iguais.',
+      ),
+    ]);
+    return l.doc;
   }
 
-  static Future<void> generateAndShareWaterSummaryReport(
-    List<WaterBill> bills,
-  ) async {
-    final pdf = buildWaterSummary(bills);
-    final bytes = await pdf.save();
-    final directory = await getTemporaryDirectory();
-    final file = File('${directory.path}/relatorio_agua_geral.pdf');
-    await file.writeAsBytes(bytes);
+  static Map<String, ({double paid, double due})> _balances(
+    Iterable<List<Map<String, dynamic>>> entries,
+  ) {
+    final totals = {
+      for (final name in WaterBill.siblings) name: (paid: 0.0, due: 0.0),
+    };
+    for (final rows in entries) {
+      for (final d in rows) {
+        final name = d['name'] as String;
+        final previous = totals[name];
+        if (previous == null) continue;
+        final amount = (d['value'] as num).toDouble();
+        totals[name] = d['paid'] == true
+            ? (paid: previous.paid + amount, due: previous.due)
+            : (paid: previous.paid, due: previous.due + amount);
+      }
+    }
+    return totals;
+  }
 
-    await SharePlus.instance.share(
-      ShareParams(
-        files: [XFile(file.path)],
-        text: 'Relatório Geral de Contas de Água',
-      ),
+  static pw.Widget _heirTable(
+    ReportLayout l,
+    Map<String, ({double paid, double due})> totals,
+  ) {
+    final paid = totals.values.fold<double>(0, (sum, r) => sum + r.paid);
+    final due = totals.values.fold<double>(0, (sum, r) => sum + r.due);
+    List<String> line(String name, double paid, double due) => [
+      name,
+      _money(paid + due),
+      _money(paid),
+      _money(due),
+    ];
+    return l.table(
+      ['Herdeiro', 'Cota total', 'Já pago', 'Pendente'],
+      [
+        for (final entry in totals.entries)
+          line(entry.key, entry.value.paid, entry.value.due),
+      ],
+      total: line('Total', paid, due),
+      widths: [1.2, 1, 1, 1],
     );
   }
 
@@ -346,271 +210,93 @@ class ReportHelper {
     required List<MaintenanceExpense> expenses,
     required List<IPTURecord> iptuRecords,
   }) {
-    final pdf = pw.Document();
-
-    final heirs = [
-      Household.second,
-      Household.third,
-      Household.fourth,
-      Household.fifth,
-    ];
-    final Map<String, Map<String, double>> heirStats = {};
-
-    for (var heir in heirs) {
-      heirStats[heir] = {'paid': 0.0, 'pending': 0.0};
+    final l = ReportLayout();
+    final entries = [
+      for (final b in waterBills)
+        (
+          date: b.date,
+          category: 'Água',
+          label: 'Conta de água',
+          amount: b.amount,
+          rows: b.distributions,
+        ),
+      for (final e in expenses)
+        (
+          date: e.date,
+          category: 'Manutenção',
+          label: e.description,
+          amount: e.amount,
+          rows: e.distributions,
+        ),
+      for (final i in iptuRecords)
+        (
+          date: i.date,
+          category: 'IPTU',
+          label: i.description,
+          amount: i.amount,
+          rows: i.distributions,
+        ),
+    ]..sort((a, b) => b.date.compareTo(a.date));
+    final stats = _balances(entries.map((e) => e.rows));
+    final due = stats.values.fold<double>(0, (sum, r) => sum + r.due);
+    final gross = entries.fold<double>(0, (sum, e) => sum + e.amount);
+    final categories = <List<String>>[];
+    for (final name in ['Água', 'Manutenção', 'IPTU']) {
+      final items = entries.where((e) => e.category == name);
+      final amount = items.fold<double>(0, (sum, e) => sum + e.amount);
+      final pending = _balances(
+        items.map((e) => e.rows),
+      ).values.fold<double>(0, (sum, r) => sum + r.due);
+      categories.add([
+        name,
+        items.length.toString(),
+        _money(amount),
+        _money(pending),
+      ]);
     }
-
-    void processDistributions(List<Map<String, dynamic>> distributions) {
-      for (var d in distributions) {
-        final name = d['name'] as String;
-        final value = (d['value'] as num).toDouble();
-        final paid = d['paid'] as bool;
-
-        if (heirStats.containsKey(name)) {
-          if (paid) {
-            heirStats[name]!['paid'] = heirStats[name]!['paid']! + value;
-          } else {
-            heirStats[name]!['pending'] = heirStats[name]!['pending']! + value;
-          }
-        }
-      }
-    }
-
-    for (var b in waterBills) {
-      processDistributions(b.distributions);
-    }
-    for (var e in expenses) {
-      processDistributions(e.distributions);
-    }
-    for (var i in iptuRecords) {
-      processDistributions(i.distributions);
-    }
-
-    pdf.addPage(
-      pw.MultiPage(
-        pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(32),
-        build: (context) => [
-          pw.Header(
-            level: 0,
-            child: pw.Row(
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              children: [
-                pw.Text(
-                  'Extrato Consolidado de Herança',
-                  style: pw.TextStyle(
-                    fontSize: 20,
-                    fontWeight: pw.FontWeight.bold,
-                  ),
-                ),
-                pw.Text(DateFormat('dd/MM/yyyy').format(DateTime.now())),
-              ],
-            ),
-          ),
-          pw.SizedBox(height: 20),
-
-          pw.Text(
-            'Saldo de água a receber: ${NumberFormat.simpleCurrency(locale: 'pt_BR').format(WaterSummary(waterBills).due)}',
-          ),
-          pw.SizedBox(height: 8),
-          pw.Text(
-            'Resumo de Saldos por Herdeiro',
-            style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold),
-          ),
-          pw.SizedBox(height: 10),
-          pw.Table(
-            border: pw.TableBorder.all(),
-            children: [
-              pw.TableRow(
-                decoration: const pw.BoxDecoration(color: PdfColors.grey300),
-                children: [
-                  pw.Padding(
-                    padding: const pw.EdgeInsets.all(5),
-                    child: pw.Text(
-                      'Herdeiro',
-                      style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-                    ),
-                  ),
-                  pw.Padding(
-                    padding: const pw.EdgeInsets.all(5),
-                    child: pw.Text(
-                      'Total Pago',
-                      style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-                    ),
-                  ),
-                  pw.Padding(
-                    padding: const pw.EdgeInsets.all(5),
-                    child: pw.Text(
-                      'Total Pendente',
-                      style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-                    ),
-                  ),
-                ],
-              ),
-              ...heirs.map(
-                (heir) => pw.TableRow(
-                  children: [
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.all(5),
-                      child: pw.Text(heir),
-                    ),
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.all(5),
-                      child: pw.Text(
-                        NumberFormat.simpleCurrency(
-                          locale: 'pt_BR',
-                        ).format(heirStats[heir]!['paid']!),
-                        style: const pw.TextStyle(color: PdfColors.green),
-                      ),
-                    ),
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.all(5),
-                      child: pw.Text(
-                        NumberFormat.simpleCurrency(
-                          locale: 'pt_BR',
-                        ).format(heirStats[heir]!['pending']!),
-                        style: const pw.TextStyle(color: PdfColors.red),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-
-          pw.SizedBox(height: 30),
-          pw.Text(
-            'Detalhamento Cronológico',
-            style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold),
-          ),
-          pw.SizedBox(height: 10),
-
-          _buildCategorySection(
-            'Contas de Água',
-            waterBills
-                .map(
-                  (b) => {
-                    'date': b.date,
-                    'desc': 'Conta de Água',
-                    'val': b.amount,
-                  },
-                )
-                .toList(),
-          ),
-          _buildCategorySection(
-            'Obras e Serviços',
-            expenses
-                .map(
-                  (e) => {
-                    'date': e.date,
-                    'desc': e.description,
-                    'val': e.amount,
-                  },
-                )
-                .toList(),
-          ),
-          _buildCategorySection(
-            'IPTU',
-            iptuRecords
-                .map(
-                  (i) => {
-                    'date': i.date,
-                    'desc': i.description,
-                    'val': i.amount,
-                  },
-                )
-                .toList(),
-          ),
-
-          pw.Padding(
-            padding: const pw.EdgeInsets.only(top: 40),
-            child: pw.Center(
-              child: pw.Text(
-                'Gerado automaticamente pelo App Controle de Herança',
-                style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey),
-              ),
-            ),
-          ),
-        ],
+    l.pages([
+      l.title('Extrato geral', ReportLayout.period(entries.map((e) => e.date))),
+      l.highlight(
+        'Quanto ${Household.payer} tem a receber',
+        due,
+        'Despesas de ${_money(gross)}   /   ${entries.length} lançamentos',
       ),
-    );
-
-    return pdf;
-  }
-
-  static Future<void> generateGeneralStatementReport({
-    required List<WaterBill> waterBills,
-    required List<MaintenanceExpense> expenses,
-    required List<IPTURecord> iptuRecords,
-  }) async {
-    final pdf = buildStatement(
-      waterBills: waterBills,
-      expenses: expenses,
-      iptuRecords: iptuRecords,
-    );
-    final bytes = await pdf.save();
-    final directory = await getTemporaryDirectory();
-    final file = File('${directory.path}/extrato_geral_heranca.pdf');
-    await file.writeAsBytes(bytes);
-
-    await SharePlus.instance.share(
-      ShareParams(files: [XFile(file.path)], text: 'Extrato Geral de Herança'),
-    );
-  }
-
-  static pw.Widget _buildCategorySection(
-    String title,
-    List<Map<String, dynamic>> items,
-  ) {
-    if (items.isEmpty) return pw.SizedBox();
-    items.sort(
-      (a, b) => (b['date'] as DateTime).compareTo(a['date'] as DateTime),
-    );
-
-    return pw.Column(
-      crossAxisAlignment: pw.CrossAxisAlignment.start,
-      children: [
-        pw.Padding(
-          padding: const pw.EdgeInsets.symmetric(vertical: 8),
-          child: pw.Text(
-            title,
-            style: pw.TextStyle(
-              fontWeight: pw.FontWeight.bold,
-              color: PdfColors.blue,
-            ),
-          ),
+      l.section('Despesas por categoria'),
+      l.table(
+        ['Categoria', 'Registros', 'Valor integral', 'Pendente'],
+        categories,
+        total: ['Total', '${entries.length}', _money(gross), _money(due)],
+        widths: [1.15, 0.72, 1.15, 1.1],
+      ),
+      l.section('Saldo por irmão'),
+      _heirTable(l, stats),
+      l.note(
+        'O valor integral inclui todas as cotas. O saldo pendente reúne apenas as dívidas dos irmãos.',
+      ),
+      if (entries.isNotEmpty) ...[
+        pw.NewPage(),
+        l.title(
+          'Histórico de despesas',
+          '${entries.length} lançamentos, do mais recente ao mais antigo',
         ),
-        pw.Table(
-          border: pw.TableBorder.all(color: PdfColors.grey),
-          children: [
-            ...items.map(
-              (item) => pw.TableRow(
-                children: [
-                  pw.Padding(
-                    padding: const pw.EdgeInsets.all(4),
-                    child: pw.Text(
-                      DateFormat('dd/MM/yy').format(item['date'] as DateTime),
-                    ),
-                  ),
-                  pw.Padding(
-                    padding: const pw.EdgeInsets.all(4),
-                    child: pw.Text(item['desc'] as String),
-                  ),
-                  pw.Padding(
-                    padding: const pw.EdgeInsets.all(4),
-                    child: pw.Text(
-                      NumberFormat.simpleCurrency(
-                        locale: 'pt_BR',
-                      ).format(item['val']),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+        l.table(
+          ['Data', 'Categoria', 'Descrição', 'Valor integral'],
+          [
+            for (final e in entries)
+              [
+                ReportLayout.date(e.date),
+                e.category,
+                e.label,
+                _money(e.amount),
+              ],
           ],
+          left: 3,
+          dense: true,
+          widths: [1, 1.1, 2.6, 1.25],
+          total: ['Total', '', '', _money(gross)],
         ),
-        pw.SizedBox(height: 10),
       ],
-    );
+    ]);
+    return l.doc;
   }
 }
